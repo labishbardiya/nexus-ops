@@ -38,7 +38,7 @@ export function RootCauseTimeline({ events }: Props) {
 
   if (events.length === 0) {
     return (
-      <div className="glass-card p-6 text-center text-[var(--muted)]">
+      <div className="p-6 text-center text-white/40">
         <p className="text-sm">Run a cross-source query to generate the incident timeline</p>
       </div>
     );
@@ -49,9 +49,9 @@ export function RootCauseTimeline({ events }: Props) {
   const bandMap = Object.fromEntries(activeSources.map((s, i) => [s, i]));
 
   return (
-    <div className="glass-card p-6">
+    <div className="p-4">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-[var(--foreground)]">
+        <h3 className="text-sm font-semibold text-white/80">
           Root Cause Timeline
         </h3>
         <div className="flex gap-3">
@@ -61,7 +61,7 @@ export function RootCauseTimeline({ events }: Props) {
                 className="w-2.5 h-2.5 rounded-full"
                 style={{ backgroundColor: SOURCE_CONFIG[source].color }}
               />
-              <span className="text-xs text-[var(--muted)]">
+              <span className="text-xs text-white/40">
                 {SOURCE_CONFIG[source].label}
               </span>
             </div>
@@ -155,10 +155,10 @@ export function RootCauseTimeline({ events }: Props) {
               );
             })}
 
-          <text x={80} y={svgHeight - 8} fontSize={10} fill="var(--muted)">
+          <text x={80} y={svgHeight - 8} fontSize={10} fill="#71717a">
             {new Date(timeRange.min).toLocaleString()}
           </text>
-          <text x={900} y={svgHeight - 8} fontSize={10} fill="var(--muted)" textAnchor="end">
+          <text x={900} y={svgHeight - 8} fontSize={10} fill="#71717a" textAnchor="end">
             {new Date(timeRange.max).toLocaleString()}
           </text>
         </svg>
@@ -168,7 +168,7 @@ export function RootCauseTimeline({ events }: Props) {
         {normalizedEvents.slice(0, 6).map((event, idx) => (
           <div
             key={`detail-${idx}`}
-            className="flex items-start gap-2 p-2 rounded-lg bg-[var(--muted-bg)] animate-slide-up"
+            className="flex items-start gap-2 p-2 rounded-lg bg-white/[0.03] animate-slide-up"
             style={{ animationDelay: `${idx * 80}ms` }}
           >
             <div
@@ -176,10 +176,10 @@ export function RootCauseTimeline({ events }: Props) {
               style={{ backgroundColor: SOURCE_CONFIG[event.source].color }}
             />
             <div className="min-w-0">
-              <p className="text-xs font-medium text-[var(--foreground)] truncate">
+              <p className="text-xs font-medium text-white/75 truncate">
                 {event.title}
               </p>
-              <p className="text-[10px] text-[var(--muted)]">
+              <p className="text-[10px] text-white/35">
                 {SOURCE_CONFIG[event.source].label} &middot;{" "}
                 {new Date(event.timestamp).toLocaleTimeString()}
               </p>

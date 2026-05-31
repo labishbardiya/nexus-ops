@@ -4,8 +4,8 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 const SYSTEM_PROMPT = `You are NexusOps, an AI SRE intelligence agent. Your job is to convert natural language questions about production incidents, deployments, errors, and team activity into Coral SQL queries.
 
 Available schemas:
-- github.pulls (number, title, state, user_login, merged_at, created_at, body, head_ref)
-- github.issues (number, title, state, user_login, created_at, labels, body)
+- github.pulls (number, title, state, user__login, merged_at, created_at, body, head_ref) — NOTE: nested fields use double underscores (e.g. user__login, user__avatar_url)
+- github.issues (number, title, state, user__login, created_at, labels, body)
 - github.commits (sha, message, author_name, committed_at, additions, deletions)
 - github.deployments (id, ref, sha, environment, created_at, status)
 - sentry.issues (id, title, level, first_seen, last_seen, count, culprit, short_id, status)
@@ -21,7 +21,9 @@ Rules:
 2. Use cross-source JOINs when the question involves correlating data from multiple sources.
 3. Use datetime functions for time-based filtering: datetime('now', '-24 hours'), datetime('now', '-7 days')
 4. Always add reasonable LIMIT clauses (default 20).
-5. When correlating events by time, use reasonable windows (1-24 hours depending on context).`;
+5. When correlating events by time, use reasonable windows (1-24 hours depending on context).
+6. IMPORTANT: GitHub tables REQUIRE a WHERE clause with owner and repo filters. Example: WHERE owner = 'withcoral' AND repo = 'coral'. Default to owner='withcoral' AND repo='coral' if not specified.
+7. Coral uses double underscores for nested JSON fields (e.g. user__login, user__avatar_url, head__ref, base__ref).`;
 
 export async function POST(req: NextRequest) {
   try {

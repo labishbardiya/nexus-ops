@@ -6,7 +6,7 @@ export const PRESET_QUERIES = [
     icon: "🔥",
     sql: `SELECT s.id, s.title, s.level,
        g.number as pr_number, g.title as pr_title,
-       g.merged_at, g.user_login as author
+       g.merged_at, g.user__login as author
 FROM sentry.issues s
 JOIN github.pulls g
   ON g.merged_at >= datetime(s.first_seen, '-24 hours')
@@ -52,9 +52,10 @@ LIMIT 30`,
     description: "Cross-source timeline: PR → Deploy → Error → Alert → Response",
     icon: "📊",
     sql: `SELECT 'github' as source, g.title as event, g.merged_at as timestamp,
-       g.user_login as actor
+       g.user__login as actor
 FROM github.pulls g
-WHERE g.merged_at >= datetime('now', '-48 hours')
+WHERE g.owner = 'withcoral' AND g.repo = 'coral'
+  AND g.merged_at >= datetime('now', '-48 hours')
 UNION ALL
 SELECT 'sentry' as source, s.title as event, s.first_seen as timestamp,
        s.culprit as actor

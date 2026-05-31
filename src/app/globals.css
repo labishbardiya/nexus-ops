@@ -1,4 +1,9 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "../components/agent-elements/agent-ui.css";
+
+@custom-variant dark (&:is(.dark *));
 
 :root {
   --background: #0a0a0f;
@@ -13,6 +18,60 @@
   --accent-amber: #fbbf24;
   --muted: #71717a;
   --muted-bg: #18181b;
+
+  --card-foreground: #e4e4e7;
+  --popover: #111118;
+  --popover-foreground: #e4e4e7;
+  --primary-foreground: #ffffff;
+  --secondary: #1e1e2e;
+  --secondary-foreground: #e4e4e7;
+  --muted-foreground: #71717a;
+  --accent-foreground: #e4e4e7;
+  --destructive: #f87171;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.15);
+  --ring: #6366f1;
+  --radius: 0.625rem;
+
+  --sidebar: #0a0a0f;
+  --sidebar-foreground: #e4e4e7;
+  --sidebar-primary: #6366f1;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #1e1e2e;
+  --sidebar-accent-foreground: #e4e4e7;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-ring: #6366f1;
+}
+
+.dark {
+  --an-background: #0a0a0f;
+  --an-background-secondary: #141418;
+  --an-background-tertiary: #0e0e14;
+  --an-foreground: #e4e4e7;
+  --an-foreground-muted: #71717a;
+  --an-foreground-subtle: #52525b;
+  --an-border-color: rgba(255, 255, 255, 0.08);
+  --an-primary-color: #6366f1;
+
+  --an-user-message-bg: rgba(99, 102, 241, 0.15);
+  --an-user-message-text: #e4e4e7;
+
+  --an-input-background: #0a0a0f;
+  --an-input-border-color: rgba(255, 255, 255, 0.08);
+  --an-input-color: #e4e4e7;
+  --an-input-placeholder-color: #52525b;
+  --an-input-focus-outline: transparent;
+
+  --an-send-button-bg: #6366f1;
+  --an-send-button-color: #ffffff;
+
+  --an-tool-background: #111118;
+  --an-tool-border-color: rgba(255, 255, 255, 0.08);
+  --an-tool-color: #e4e4e7;
+  --an-tool-color-muted: #71717a;
+
+  --an-code-background: #0a0a0f;
+  --an-code-color: #d4d4d4;
 }
 
 * {
@@ -36,12 +95,33 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes moveBackground {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes shimmer-slide {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes typing-cursor {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
 .animate-slide-up {
   animation: slide-up 0.4s ease-out forwards;
 }
 
 .animate-pulse-glow {
   animation: pulse-glow 2s ease-in-out infinite;
+}
+
+.animate-move-bg {
+  animation: moveBackground 15s ease infinite;
+  background-size: 200% 200%;
 }
 
 .glass-card {
@@ -51,6 +131,14 @@ body {
   border-radius: 12px;
 }
 
+.glass-card-elevated {
+  background: rgba(17, 17, 24, 0.6);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
 .timeline-band {
   transition: all 0.3s ease;
 }
@@ -58,4 +146,85 @@ body {
 .timeline-band:hover {
   filter: brightness(1.3);
   transform: scaleY(1.1);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --max-width-an: var(--an-max-width);
+  --color-an-background: var(--an-background);
+  --color-an-background-secondary: var(--an-background-secondary);
+  --color-an-background-tertiary: var(--an-background-tertiary);
+  --color-an-foreground: var(--an-foreground);
+  --color-an-foreground-muted: var(--an-foreground-muted);
+  --color-an-foreground-subtle: var(--an-foreground-subtle);
+  --color-an-border-color: var(--an-border-color);
+  --color-an-primary-color: var(--an-primary-color);
+  --color-an-user-message-bg: var(--an-user-message-bg);
+  --color-an-user-message-text: var(--an-user-message-text);
+  --color-an-input-background: var(--an-input-background);
+  --color-an-input-border-color: var(--an-input-border-color);
+  --color-an-input-color: var(--an-input-color);
+  --color-an-input-placeholder-color: var(--an-input-placeholder-color);
+  --color-an-input-focus-outline: var(--an-input-focus-outline);
+  --color-an-send-button-bg: var(--an-send-button-bg);
+  --color-an-send-button-color: var(--an-send-button-color);
+  --color-an-tool-background: var(--an-tool-background);
+  --color-an-tool-border-color: var(--an-tool-border-color);
+  --color-an-tool-color: var(--an-tool-color);
+  --color-an-tool-color-muted: var(--an-tool-color-muted);
+  --color-an-code-background: var(--an-code-background);
+  --color-an-code-color: var(--an-code-color);
+  --radius-an-message: var(--an-message-border-radius);
+  --radius-an-message-inner: calc(
+    var(--an-message-border-radius) - var(--an-message-radius-inner-offset)
+  );
+  --radius-an-input-border-radius: var(--an-input-border-radius);
+  --radius-an-tool-border-radius: var(--an-tool-border-radius);
+  --spacing-an-context-padding: var(--an-context-padding);
+  --spacing-an-user-message-x: 14px;
+  --spacing-an-user-message-y: 10px;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
 }
