@@ -9,66 +9,54 @@ import { ResultsTable } from "@/components/ResultsTable";
 import { RootCauseTimeline } from "@/components/RootCauseTimeline";
 import { ExplanationPanel } from "@/components/ExplanationPanel";
 import { QueryResult, TimelineEvent } from "@/lib/types";
+import { MOCK_TIMELINE_EVENTS } from "@/lib/mock-data";
 
 function extractTimelineEvents(result: QueryResult): TimelineEvent[] {
   if (!result?.rows?.length) return [];
 
   const events: TimelineEvent[] = [];
-  const sourceColumns = ["source"];
-  const timestampColumns = ["timestamp", "merged_at", "first_seen", "created_at", "deploy_time", "ts"];
-  const titleColumns = ["title", "event", "incident", "error_title", "text", "pr_title", "content"];
+  const timestampColumns = [
+    "timestamp", "merged_at", "first_seen", "created_at",
+    "deploy_time", "ts",
+  ];
+  const titleColumns = [
+    "title", "event", "incident", "error_title", "text",
+    "pr_title", "content",
+  ];
 
   for (const row of result.rows) {
     let source = "github" as TimelineEvent["source"];
-    for (const col of sourceColumns) {
-      if (row[col]) {
-        const val = String(row[col]).toLowerCase();
-        if (val === "sentry" || val === "github" || val === "slack" || val === "pagerduty" || val === "claude") {
-          source = val;
-        }
-        break;
-      }
-    }
 
-    if (!row.source && result.sources?.length) {
-      const inferredSources = result.sources;
+    if (row.source) {
+      const val = String(row.source).toLowerCase();
+      if (
+        val === "sentry" || val === "github" ||
+        val === "slack" || val === "pagerduty" || val === "claude"
+      ) {
+        source = val;
+      }
+    } else {
       for (const col of Object.keys(row)) {
-        if (col.startsWith("pr_") || col === "sha" || col === "author") {
-          source = "github";
-          break;
-        }
         if (col.includes("error") || col === "level" || col === "culprit") {
-          source = "sentry";
-          break;
+          source = "sentry"; break;
         }
         if (col === "text" || col === "channel") {
-          source = "slack";
-          break;
+          source = "slack"; break;
         }
         if (col === "urgency" || col === "service_name") {
-          source = "pagerduty";
-          break;
+          source = "pagerduty"; break;
         }
-      }
-      if (source === "github" && inferredSources.includes("sentry") && !inferredSources.includes("github")) {
-        source = "sentry";
       }
     }
 
     let timestamp = "";
     for (const col of timestampColumns) {
-      if (row[col]) {
-        timestamp = String(row[col]);
-        break;
-      }
+      if (row[col]) { timestamp = String(row[col]); break; }
     }
 
     let title = "";
     for (const col of titleColumns) {
-      if (row[col]) {
-        title = String(row[col]).slice(0, 120);
-        break;
-      }
+      if (row[col]) { title = String(row[col]).slice(0, 120); break; }
     }
 
     if (timestamp && title) {
@@ -82,7 +70,9 @@ function extractTimelineEvents(result: QueryResult): TimelineEvent[] {
     }
   }
 
-  return events.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+  return events.sort(
+    (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+  );
 }
 
 export default function Home() {
@@ -94,65 +84,134 @@ export default function Home() {
   const [isQuerying, setIsQuerying] = useState(false);
   const [isExplaining, setIsExplaining] = useState(false);
   const [error, setError] = useState("");
+  const [demoMode, setDemoMode] = useState(true);
 
-  const executeQuery = useCallback(async (sql: string, sources: string[]) => {
-    setCurrentSQL(sql);
-    setCurrentSources(sources);
-    setIsQuerying(true);
-    setError("");
-    setExplanation("");
-    setQueryResult(null);
-    setTimelineEvents([]);
+  const executeDemoQuery = useCallback(
+    async (sql: string, sources: string[], presetId?: string) => {
+      setCurrentSQL(sql);
+      setCurrentSources(sources);
+      setIsQuerying(true);
+      setError("");
+      setExplanation("");
+      setQueryResult(null);
+      setTimelineEvents([]);
 
-    try {
-      const res = await fetch("/api/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sql }),
-      });
-
-      const data = await res.json();
-
-      if (data.error) {
-        setError(data.error);
-        setIsQuerying(false);
-        return;
-      }
-
-      const result: QueryResult = {
-        columns: data.columns || Object.keys(data.rows?.[0] || {}),
-        rows: data.rows || [],
-        query: sql,
-        executionTime: data.executionTime,
-        sources,
-      };
-
-      setQueryResult(result);
-      setTimelineEvents(extractTimelineEvents(result));
-      setIsQuerying(false);
-
-      setIsExplaining(true);
       try {
-        const explainRes = await fetch("/api/explain", {
+        const res = await fetch("/api/demo", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sql, results: result }),
+          body: JSON.stringify({ presetId, sql }),
         });
-        const explainData = await explainRes.json();
-        setExplanation(explainData.explanation || "");
-      } catch {
-        // explanation is optional
+        const data = await res.json();
+
+        if (data.error) {
+          setError(data.error);
+          setIsQuerying(false);
+          return;
+        }
+
+        const result = data.result as QueryResult;
+        result.query = sql;
+        result.sources = sources;
+        setQueryResult(result);
+
+        if (presetId === "cross-source-timeline" || sql.includes("UNION")) {
+          setTimelineEvents(MOCK_TIMELINE_EVENTS);
+        } else {
+          setTimelineEvents(extractTimelineEvents(result));
+        }
+        setIsQuerying(false);
+
+        setIsExplaining(true);
+        await new Promise((r) => setTimeout(r, 500));
+        setExplanation(data.explanation || "");
+        setIsExplaining(false);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Query failed");
+        setIsQuerying(false);
+        setIsExplaining(false);
       }
-      setIsExplaining(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Query failed");
-      setIsQuerying(false);
-      setIsExplaining(false);
-    }
-  }, []);
+    },
+    []
+  );
+
+  const executeLiveQuery = useCallback(
+    async (sql: string, sources: string[]) => {
+      setCurrentSQL(sql);
+      setCurrentSources(sources);
+      setIsQuerying(true);
+      setError("");
+      setExplanation("");
+      setQueryResult(null);
+      setTimelineEvents([]);
+
+      try {
+        const res = await fetch("/api/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sql }),
+        });
+        const data = await res.json();
+
+        if (data.error) {
+          setError(data.error);
+          setIsQuerying(false);
+          return;
+        }
+
+        const result: QueryResult = {
+          columns: data.columns || Object.keys(data.rows?.[0] || {}),
+          rows: data.rows || [],
+          query: sql,
+          executionTime: data.executionTime,
+          sources,
+        };
+
+        setQueryResult(result);
+        setTimelineEvents(extractTimelineEvents(result));
+        setIsQuerying(false);
+
+        setIsExplaining(true);
+        try {
+          const explainRes = await fetch("/api/explain", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sql, results: result }),
+          });
+          const explainData = await explainRes.json();
+          setExplanation(explainData.explanation || "");
+        } catch {
+          // explanation is optional
+        }
+        setIsExplaining(false);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Query failed");
+        setIsQuerying(false);
+        setIsExplaining(false);
+      }
+    },
+    []
+  );
+
+  const handlePresetSelect = useCallback(
+    (sql: string, sources: string[], presetId?: string) => {
+      if (demoMode) {
+        executeDemoQuery(sql, sources, presetId);
+      } else {
+        executeLiveQuery(sql, sources);
+      }
+    },
+    [demoMode, executeDemoQuery, executeLiveQuery]
+  );
 
   const handleSubmit = useCallback(
     async (query: string, isNL: boolean) => {
+      if (demoMode) {
+        const sql = isNL ? `-- NL: "${query}"\n` + query : query;
+        executeDemoQuery(sql, ["github", "sentry", "pagerduty", "slack"]);
+        return;
+      }
+
       if (isNL) {
         setIsQuerying(true);
         setError("");
@@ -169,9 +228,11 @@ export default function Home() {
             setIsQuerying(false);
             return;
           }
-          await executeQuery(data.sql, data.sources);
+          await executeLiveQuery(data.sql, data.sources);
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Failed to convert question");
+          setError(
+            err instanceof Error ? err.message : "Failed to convert question"
+          );
           setIsQuerying(false);
         }
       } else {
@@ -181,18 +242,17 @@ export default function Home() {
         if (query.includes("slack.")) sources.push("slack");
         if (query.includes("pagerduty.")) sources.push("pagerduty");
         if (query.includes("claude.")) sources.push("claude");
-        await executeQuery(query, sources);
+        await executeLiveQuery(query, sources);
       }
     },
-    [executeQuery]
+    [demoMode, executeDemoQuery, executeLiveQuery]
   );
 
   return (
     <div className="min-h-screen flex flex-col">
-      <Header />
+      <Header demoMode={demoMode} onToggleDemo={() => setDemoMode(!demoMode)} />
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 space-y-4">
-        {/* Hero section */}
         <div className="text-center py-4">
           <h2 className="text-2xl sm:text-3xl font-bold text-[var(--foreground)] tracking-tight">
             Diagnose incidents in{" "}
@@ -201,8 +261,8 @@ export default function Home() {
             </span>
           </h2>
           <p className="text-sm text-[var(--muted)] mt-2 max-w-lg mx-auto">
-            Cross-source SQL joins across GitHub, Sentry, Slack, PagerDuty &amp; more.
-            Powered by{" "}
+            Cross-source SQL joins across GitHub, Sentry, Slack, PagerDuty
+            &amp; more. Powered by{" "}
             <a
               href="https://withcoral.com"
               target="_blank"
@@ -215,23 +275,18 @@ export default function Home() {
           </p>
         </div>
 
-        {/* Quick investigations */}
-        <PresetQueries onSelect={executeQuery} isLoading={isQuerying} />
+        <PresetQueries onSelect={handlePresetSelect} isLoading={isQuerying} />
 
-        {/* Query input */}
         <QueryInput onSubmit={handleSubmit} isLoading={isQuerying} />
 
-        {/* Error display */}
         {error && (
           <div className="glass-card p-4 border-[var(--accent-red)]/30">
             <p className="text-sm text-[var(--accent-red)]">{error}</p>
           </div>
         )}
 
-        {/* SQL display */}
         {currentSQL && <SQLDisplay sql={currentSQL} sources={currentSources} />}
 
-        {/* Results area - two column on large screens */}
         {(isQuerying || queryResult) && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div className="lg:col-span-2 space-y-4">
@@ -247,7 +302,6 @@ export default function Home() {
           </div>
         )}
 
-        {/* Empty state */}
         {!isQuerying && !queryResult && !error && (
           <div className="glass-card p-12 text-center">
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[var(--primary)]/20 to-[var(--accent)]/20 flex items-center justify-center mx-auto mb-4">
@@ -269,7 +323,10 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-6 flex items-center justify-between text-[10px] text-[var(--muted)]">
           <span>
             Built with{" "}
-            <a href="https://withcoral.com" className="text-[var(--accent)] hover:underline">
+            <a
+              href="https://withcoral.com"
+              className="text-[var(--accent)] hover:underline"
+            >
               Coral
             </a>{" "}
             + Gemini

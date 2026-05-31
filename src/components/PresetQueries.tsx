@@ -3,7 +3,7 @@
 import { PRESET_QUERIES } from "@/lib/coral-queries";
 
 interface Props {
-  onSelect: (sql: string, sources: string[]) => void;
+  onSelect: (sql: string, sources: string[], presetId?: string) => void;
   isLoading: boolean;
 }
 
@@ -13,7 +13,7 @@ export function PresetQueries({ onSelect, isLoading }: Props) {
       {PRESET_QUERIES.map((query) => (
         <button
           key={query.id}
-          onClick={() => onSelect(query.sql, [...query.sources])}
+          onClick={() => onSelect(query.sql, [...query.sources], query.id)}
           disabled={isLoading}
           className="glass-card p-3 text-left hover:border-[var(--primary)]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-all group"
         >

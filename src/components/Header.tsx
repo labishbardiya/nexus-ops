@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Github, Zap } from "lucide-react";
+import { Github, Zap, Radio } from "lucide-react";
 
 const SOURCES = [
   { name: "GitHub", connected: true },
@@ -10,7 +10,12 @@ const SOURCES = [
   { name: "Claude", connected: true },
 ];
 
-export function Header() {
+interface Props {
+  demoMode: boolean;
+  onToggleDemo: () => void;
+}
+
+export function Header({ demoMode, onToggleDemo }: Props) {
   return (
     <header className="border-b border-[var(--card-border)] bg-[var(--background)]/80 backdrop-blur-xl sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between">
@@ -30,6 +35,18 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-4">
+          <button
+            onClick={onToggleDemo}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+              demoMode
+                ? "bg-[var(--accent-amber)]/10 text-[var(--accent-amber)] border border-[var(--accent-amber)]/20"
+                : "bg-[var(--accent-green)]/10 text-[var(--accent-green)] border border-[var(--accent-green)]/20"
+            }`}
+          >
+            <Radio size={10} className={demoMode ? "" : "animate-pulse"} />
+            {demoMode ? "Demo" : "Live"}
+          </button>
+
           <div className="hidden sm:flex items-center gap-2">
             {SOURCES.map((source) => (
               <div
@@ -38,10 +55,14 @@ export function Header() {
               >
                 <div
                   className={`w-1.5 h-1.5 rounded-full ${
-                    source.connected ? "bg-[var(--accent-green)]" : "bg-[var(--accent-red)]"
+                    source.connected
+                      ? "bg-[var(--accent-green)]"
+                      : "bg-[var(--accent-red)]"
                   }`}
                 />
-                <span className="text-[10px] text-[var(--muted)]">{source.name}</span>
+                <span className="text-[10px] text-[var(--muted)]">
+                  {source.name}
+                </span>
               </div>
             ))}
           </div>
