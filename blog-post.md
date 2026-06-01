@@ -54,7 +54,7 @@ No ETL. No data warehouse. No glue code. Coral handles auth, pagination, rate li
 ├─────────────────────────────────────────────┤
 │  Next.js 15 + TypeScript + Tailwind CSS      │
 ├─────────────────────────────────────────────┤
-│  Gemini AI (Natural Language → SQL)          │
+│  Groq AI (Natural Language → SQL)             │
 ├─────────────────────────────────────────────┤
 │  Coral CLI (SQL execution layer)             │
 ├──────────┬──────────┬──────────┬────────────┤
@@ -65,7 +65,7 @@ No ETL. No data warehouse. No glue code. Coral handles auth, pagination, rate li
 **How it works:**
 
 1. User asks: "What caused last night's fatal error?"
-2. Gemini AI converts the question to a Coral SQL query
+2. Groq AI converts the question to a Coral SQL query
 3. Coral executes the query across multiple sources simultaneously
 4. NexusOps renders the results + a Root Cause Timeline + AI explanation
 
@@ -118,7 +118,7 @@ NexusOps calls `coral sql "..."` via Node.js `child_process`. Simple, reliable, 
 
 ## The NL-to-SQL Pipeline
 
-I used Gemini 2.0 Flash for the natural language to SQL conversion. The system prompt includes the full Coral schema, and Gemini generates valid SQL with the right table names, column names, and JOIN conditions.
+I used Groq with Llama 3.3 70B for the natural language to SQL conversion — it's free, fast (500+ tokens/sec), and excellent at structured SQL generation. The system prompt includes the full Coral schema, and the model generates valid SQL with the right table names, column names, and JOIN conditions.
 
 Example:
 - **Input:** "What PRs were merged in the last 24 hours?"
@@ -131,7 +131,7 @@ The key insight: SQL is a much better intermediate representation than JSON or f
 | Layer | Choice | Why |
 |-------|--------|-----|
 | Frontend | Next.js 15 + Tailwind CSS | Fast, TypeScript-native |
-| AI | Gemini 2.0 Flash | Fast inference, good at structured output |
+| AI | Groq (Llama 3.3 70B) | Free, 500+ tokens/sec, great at structured SQL |
 | Data | Coral CLI | Cross-source SQL, local-first |
 | Deploy | Vercel | One-command deployment |
 
