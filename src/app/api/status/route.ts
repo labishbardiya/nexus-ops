@@ -4,37 +4,42 @@ import { promisify } from "util";
 
 const execAsync = promisify(exec);
 
+interface CoralSource {
+  name: string;
+  connected: boolean;
+}
+
 export async function GET() {
   try {
-    const { stdout } = await execAsync("coral --version", { timeout: 5000 });
-    const version = stdout.trim();
+    const coralPath = process.env.CORAL_PATH || `${process.env.HOME}/bin/coral`;
+    const { stdout } = await execAsync(`${coralPath} source list`, {
+      timeout: 10000,
+      env: { ...process.env, PATH: `${process.env.HOME}/bin:${process.env.PATH}` },
+    });
 
-    let sources: string[] = [];
-    try {
-      const { stdout: sourceOut } = await execAsync(
-        'coral sql "SELECT DISTINCT schema_name FROM coral.tables" --output json',
-        { timeout: 10000 }
+    const sources: CoralSource[] = [];
+    const lines = stdout.trim().split("\n");
+
+    const knownSources = ["github", "sentry", "slack", "pagerduty", "claude"];
+
+    for (const source of knownSources) {
+      const isConnected = lines.some(
+        (line) => line.toLowerCase().includes(source)
       );
-      const parsed = JSON.parse(sourceOut);
-      sources = (parsed.rows || parsed || []).map(
-        (r: Record<string, string>) => r.schema_name || Object.values(r)[0]
-      );
-    } catch {
-      // sources query failed, Coral is installed but no sources configured
+      sources.push({ name: source, connected: isConnected });
     }
 
-    return NextResponse.json({
-      coralInstalled: true,
-      version,
-      sources,
-      geminiConfigured: !!process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== "your_gemini_api_key_here",
-    });
+    return NextResponse.json({ sources, raw: stdout.trim() });
   } catch {
     return NextResponse.json({
-      coralInstalled: false,
-      version: null,
-      sources: [],
-      geminiConfigured: !!process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== "your_gemini_api_key_here",
+      sources: [
+        { name: "github", connected: false },
+        { name: "sentry", connected: false },
+        { name: "slack", connected: false },
+        { name: "pagerduty", connected: false },
+        { name: "claude", connected: false },
+      ],
+      error: "Coral CLI not available. Make sure coral is installed and in PATH.",
     });
   }
 }

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 
 const EXPLAIN_PROMPT = `You are NexusOps, an AI SRE intelligence agent. Given a SQL query and its results from Coral (a cross-source data layer), provide a concise root cause analysis.
 
@@ -10,41 +9,78 @@ Rules:
 4. Suggest a next step if obvious.
 5. Use plain language, not jargon.`;
 
+interface GroqMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+interface GroqChoice {
+  message: { content: string };
+}
+
+interface GroqResponse {
+  choices: GroqChoice[];
+  error?: { message: string };
+}
+
 export async function POST(req: NextRequest) {
   try {
     const { sql, results } = await req.json();
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey =
+      req.headers.get("x-groq-api-key") ||
+      process.env.GROQ_API_KEY ||
+      process.env.GEMINI_API_KEY;
+
     if (!apiKey) {
       return NextResponse.json(
-        { error: "GEMINI_API_KEY not configured" },
+        { error: "No AI API key configured" },
         { status: 500 }
       );
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-
     const resultsSummary = JSON.stringify(results?.rows?.slice(0, 10) ?? [], null, 2);
 
-    const result = await model.generateContent({
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: `${EXPLAIN_PROMPT}\n\nSQL Query:\n${sql}\n\nResults (first 10 rows):\n${resultsSummary}\n\nProvide your root cause analysis:`,
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.3,
-        maxOutputTokens: 300,
+    const messages: GroqMessage[] = [
+      { role: "system", content: EXPLAIN_PROMPT },
+      {
+        role: "user",
+        content: `SQL Query:\n${sql}\n\nResults (first 10 rows):\n${resultsSummary}\n\nProvide your root cause analysis:`,
       },
+    ];
+
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: "llama-3.3-70b-versatile",
+        messages,
+        temperature: 0.3,
+        max_tokens: 300,
+      }),
     });
 
-    const explanation = result.response.text().trim();
+    if (!response.ok) {
+      const errBody = await response.text();
+      return NextResponse.json(
+        { error: `Groq API error (${response.status}): ${errBody}` },
+        { status: 502 }
+      );
+    }
+
+    const data: GroqResponse = await response.json();
+
+    if (data.error) {
+      return NextResponse.json(
+        { error: `Groq API error: ${data.error.message}` },
+        { status: 502 }
+      );
+    }
+
+    const explanation = data.choices[0]?.message?.content?.trim() ?? "";
 
     return NextResponse.json({ explanation });
   } catch (error: unknown) {

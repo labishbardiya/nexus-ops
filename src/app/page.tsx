@@ -1,21 +1,23 @@
 "use client";
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { QueryResult, TimelineEvent } from "@/lib/types";
-import { PRESET_QUERIES } from "@/lib/coral-queries";
+import { getPresetQueries, PresetQuery } from "@/lib/coral-queries";
+import { AppSettings, loadSettings } from "@/lib/settings";
 import { MOCK_TIMELINE_EVENTS } from "@/lib/mock-data";
 import { ResultsTable } from "@/components/ResultsTable";
 import { RootCauseTimeline } from "@/components/RootCauseTimeline";
+import { SettingsModal } from "@/components/SettingsModal";
 import { ToolCard } from "@/components/ui/ToolCard";
 import { ThinkingIndicator } from "@/components/ui/ThinkingIndicator";
 import { ChatMessage } from "@/components/ui/ChatMessage";
 import { StreamingText } from "@/components/ui/StreamingText";
+import { ShaderAnimation } from "@/components/ui/shader-animation";
+import { SparklesText } from "@/components/ui/sparkles-text";
 
 import {
   Radio,
-  Github,
-  Zap,
-  Search,
   Sparkles,
   Terminal,
   Database,
@@ -26,14 +28,15 @@ import {
   Check,
   Send,
   AlertTriangle,
+  Search,
+  Settings,
 } from "lucide-react";
 
 const SOURCES = [
-  { name: "GitHub", icon: "GH" },
-  { name: "Sentry", icon: "SN" },
-  { name: "Slack", icon: "SL" },
-  { name: "PagerDuty", icon: "PD" },
-  { name: "Claude", icon: "AI" },
+  { name: "GitHub", color: "#8b5cf6" },
+  { name: "Sentry", color: "#f87171" },
+  { name: "Slack", color: "#38bdf8" },
+  { name: "PagerDuty", color: "#34d399" },
 ];
 
 type InvestigationStep =
@@ -118,8 +121,8 @@ function SQLCodeBlock({ sql, sources }: { sql: string; sources: string[] }) {
   };
 
   return (
-    <div className="rounded-lg border border-white/[0.06] overflow-hidden bg-[#0a0a0f]">
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-white/[0.06] bg-white/[0.02]">
+    <div className="rounded-xl border border-white/[0.06] overflow-hidden bg-white/[0.02]">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06]">
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-indigo-400">
             Coral SQL
@@ -127,7 +130,7 @@ function SQLCodeBlock({ sql, sources }: { sql: string; sources: string[] }) {
           {sources.map((s) => (
             <span
               key={s}
-              className="px-1.5 py-0.5 text-[9px] rounded bg-white/[0.05] text-white/40"
+              className="px-1.5 py-0.5 text-[9px] rounded-md bg-white/[0.05] text-white/40"
             >
               {s}
             </span>
@@ -140,7 +143,7 @@ function SQLCodeBlock({ sql, sources }: { sql: string; sources: string[] }) {
           {copied ? <Check size={12} /> : <Copy size={12} />}
         </button>
       </div>
-      <pre className="px-3 py-2.5 text-xs text-white/70 overflow-x-auto font-mono leading-relaxed">
+      <pre className="px-4 py-3 text-xs text-white/70 overflow-x-auto font-mono leading-relaxed">
         <code>{sql}</code>
       </pre>
     </div>
@@ -157,6 +160,21 @@ export default function Home() {
   const [inputValue, setInputValue] = useState("");
   const [inputMode, setInputMode] = useState<"nl" | "sql">("nl");
   const [activePreset, setActivePreset] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, setSettings] = useState<AppSettings>({
+    groqApiKey: "",
+    githubOwner: "withcoral",
+    githubRepo: "coral",
+  });
+
+  useEffect(() => {
+    setSettings(loadSettings());
+  }, []);
+
+  const presetQueries = useMemo<PresetQuery[]>(
+    () => getPresetQueries({ owner: settings.githubOwner, repo: settings.githubRepo }),
+    [settings.githubOwner, settings.githubRepo]
+  );
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -187,6 +205,14 @@ export default function Home() {
     },
     []
   );
+
+  function getApiHeaders(): Record<string, string> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (settings.groqApiKey) {
+      headers["x-groq-api-key"] = settings.groqApiKey;
+    }
+    return headers;
+  }
 
   const executeDemoQuery = useCallback(
     async (sql: string, sources: string[], presetId?: string, queryLabel?: string) => {
@@ -300,7 +326,7 @@ export default function Home() {
         try {
           const explainRes = await fetch("/api/explain", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getApiHeaders(),
             body: JSON.stringify({ sql, results: result }),
           });
           const explainData = await explainRes.json();
@@ -323,12 +349,13 @@ export default function Home() {
 
       setIsQuerying(false);
     },
-    [addStep, updateLastStep]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [addStep, updateLastStep, settings.groqApiKey]
   );
 
   const handlePresetSelect = useCallback(
     (presetId: string) => {
-      const preset = PRESET_QUERIES.find((p) => p.id === presetId);
+      const preset = presetQueries.find((p) => p.id === presetId);
       if (!preset) return;
 
       setActivePreset(presetId);
@@ -340,7 +367,7 @@ export default function Home() {
         executeLiveQuery(preset.sql, [...preset.sources], queryLabel);
       }
     },
-    [demoMode, executeDemoQuery, executeLiveQuery]
+    [demoMode, executeDemoQuery, executeLiveQuery, presetQueries]
   );
 
   const handleSubmit = useCallback(
@@ -367,8 +394,12 @@ export default function Home() {
         try {
           const res = await fetch("/api/nl-to-sql", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ question: query }),
+            headers: getApiHeaders(),
+            body: JSON.stringify({
+              question: query,
+              owner: settings.githubOwner,
+              repo: settings.githubRepo,
+            }),
           });
           const data = await res.json();
           if (data.error) {
@@ -395,7 +426,8 @@ export default function Home() {
         await executeLiveQuery(query, sources);
       }
     },
-    [inputValue, inputMode, isQuerying, demoMode, addStep, executeDemoQuery, executeLiveQuery]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [inputValue, inputMode, isQuerying, demoMode, addStep, executeDemoQuery, executeLiveQuery, settings]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -405,229 +437,197 @@ export default function Home() {
     }
   };
 
+  const hasResults = steps.length > 0;
+
   return (
-    <div className="h-screen flex flex-col bg-[#0a0a0f]">
-      {/* ── Sticky Header ── */}
-      <header className="shrink-0 border-b border-white/[0.06] bg-[#0a0a0f]/90 backdrop-blur-xl z-50">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="relative">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-                <Zap size={16} className="text-white" />
+    <div className="min-h-screen bg-[#0a0a0f] text-white">
+      {/* Shader background */}
+      <div className="fixed inset-0 z-0 opacity-15 pointer-events-none">
+        <ShaderAnimation />
+      </div>
+
+      {/* Settings Modal */}
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onSave={(newSettings) => setSettings(newSettings)}
+      />
+
+      {/* Pill Navbar */}
+      <nav className="sticky top-0 z-50 flex justify-center pt-4 px-4">
+        <div className="flex items-center gap-4 px-5 py-2.5 rounded-full backdrop-blur-xl bg-white/[0.04] border border-white/[0.1] shadow-2xl shadow-black/30 max-w-2xl w-full">
+          <span className="text-sm font-bold tracking-tight text-white shrink-0">
+            NexusOps
+          </span>
+
+          <div className="flex-1 flex items-center justify-center gap-3">
+            {SOURCES.map((s) => (
+              <div key={s.name} className="flex items-center gap-1.5 group" title={s.name}>
+                <div
+                  className="w-2 h-2 rounded-full animate-pulse"
+                  style={{ backgroundColor: s.color }}
+                />
+                <span className="text-[10px] text-white/30 font-medium hidden sm:inline">
+                  {s.name}
+                </span>
               </div>
-              <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-[#0a0a0f]" />
-            </div>
-            <div>
-              <h1 className="text-sm font-bold text-white/90 tracking-tight">
-                NexusOps
-              </h1>
-              <p className="text-[10px] text-white/35">AI SRE Investigator</p>
-            </div>
+            ))}
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="hidden md:flex items-center gap-1.5">
-              {SOURCES.map((source) => (
-                <div
-                  key={source.name}
-                  className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-white/[0.03] border border-white/[0.04]"
-                >
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-[10px] text-white/40 font-medium">
-                    {source.name}
-                  </span>
-                </div>
-              ))}
-            </div>
+          <button
+            onClick={() => setSettingsOpen(true)}
+            className="shrink-0 p-2 rounded-full text-white/40 hover:text-white/70 hover:bg-white/[0.06] transition-all"
+            title="Settings"
+          >
+            <Settings size={14} />
+          </button>
 
+          <button
+            onClick={() => setDemoMode(!demoMode)}
+            className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all ${
+              demoMode
+                ? "bg-amber-500/15 text-amber-300 border border-amber-500/20"
+                : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/20"
+            }`}
+          >
+            <Radio size={10} className={demoMode ? "" : "animate-pulse"} />
+            {demoMode ? "Demo" : "Live"}
+          </button>
+        </div>
+      </nav>
+
+      {/* Hero */}
+      <div className={`relative z-10 text-center transition-all duration-500 ${hasResults ? "pt-12 pb-8" : "pt-24 pb-12"}`}>
+        <SparklesText text="NexusOps" className="text-4xl md:text-5xl" colors={{ first: "#6366f1", second: "#22d3ee" }} />
+        <p className="mt-2 text-white/50 text-sm">
+          Cross-source incident intelligence powered by Coral
+        </p>
+        {(settings.githubOwner !== "withcoral" || settings.githubRepo !== "coral") && (
+          <p className="mt-1 text-xs text-indigo-400/60">
+            Querying: {settings.githubOwner}/{settings.githubRepo}
+          </p>
+        )}
+      </div>
+
+      {/* Query Input */}
+      <div className="relative z-10 max-w-2xl mx-auto px-4">
+        <div className="rounded-2xl backdrop-blur-xl bg-white/[0.03] border border-white/[0.08] p-5 shadow-2xl shadow-black/20">
+          {/* NL / SQL toggle */}
+          <div className="flex items-center gap-1.5 mb-4">
             <button
-              onClick={() => setDemoMode(!demoMode)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                demoMode
-                  ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                  : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+              type="button"
+              onClick={() => setInputMode("nl")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium transition-all ${
+                inputMode === "nl"
+                  ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+                  : "text-white/30 hover:text-white/50 border border-transparent"
               }`}
             >
-              <Radio size={10} className={demoMode ? "" : "animate-pulse"} />
-              {demoMode ? "Demo" : "Live"}
+              <Sparkles size={11} />
+              Natural Language
             </button>
-
-            <a
-              href="https://github.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-2 rounded-lg text-white/25 hover:text-white/60 hover:bg-white/[0.04] transition-all"
+            <button
+              type="button"
+              onClick={() => setInputMode("sql")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium transition-all ${
+                inputMode === "sql"
+                  ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+                  : "text-white/30 hover:text-white/50 border border-transparent"
+              }`}
             >
-              <Github size={16} />
-            </a>
+              <Terminal size={11} />
+              Raw SQL
+            </button>
           </div>
+
+          {/* Input area */}
+          <form onSubmit={handleSubmit}>
+            <div className="relative flex items-end rounded-xl border border-white/[0.08] bg-white/[0.02] focus-within:border-indigo-500/30 focus-within:shadow-lg focus-within:shadow-indigo-500/5 transition-all">
+              <textarea
+                ref={inputRef}
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={
+                  inputMode === "nl"
+                    ? "What caused last night's fatal error spike?"
+                    : "Enter Coral SQL query..."
+                }
+                rows={1}
+                className="flex-1 bg-transparent text-white/90 text-sm rounded-xl px-4 py-3.5 pr-14 resize-none outline-none placeholder:text-white/20 leading-relaxed"
+              />
+              <button
+                type="submit"
+                disabled={!inputValue.trim() || isQuerying}
+                className="absolute right-2 bottom-2 p-2.5 rounded-lg bg-indigo-500 text-white
+                  disabled:opacity-20 disabled:cursor-not-allowed
+                  hover:bg-indigo-400 transition-all
+                  active:scale-95"
+              >
+                <Send size={14} />
+              </button>
+            </div>
+          </form>
         </div>
-      </header>
-
-      {/* ── Main Content ── */}
-      <div className="flex-1 flex min-h-0">
-        {/* ── Left Sidebar: Preset Investigations ── */}
-        <aside className="hidden lg:flex w-[320px] shrink-0 flex-col border-r border-white/[0.06] bg-[#0a0a0f]/60">
-          <div className="px-4 py-4">
-            <h2 className="text-[10px] font-semibold text-white/40 uppercase tracking-[0.15em] mb-3">
-              Investigations
-            </h2>
-            <div className="space-y-2">
-              {PRESET_QUERIES.map((query) => (
-                <button
-                  key={query.id}
-                  onClick={() => handlePresetSelect(query.id)}
-                  disabled={isQuerying}
-                  className={`group w-full text-left rounded-xl border transition-all duration-200 overflow-hidden ${
-                    activePreset === query.id
-                      ? "border-indigo-500/30 bg-indigo-500/[0.06]"
-                      : "border-white/[0.06] bg-white/[0.02] hover:border-white/[0.12] hover:bg-white/[0.04]"
-                  } disabled:opacity-40 disabled:cursor-not-allowed`}
-                >
-                  <div className="flex items-start gap-3 px-3.5 py-3">
-                    <span className="text-lg mt-0.5 shrink-0">{query.icon}</span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[13px] font-medium text-white/80 group-hover:text-white/95 transition-colors leading-tight">
-                        {query.name}
-                      </p>
-                      <p className="text-[11px] text-white/35 mt-1 leading-snug">
-                        {query.description}
-                      </p>
-                      <div className="flex gap-1 mt-2">
-                        {query.sources.map((s) => (
-                          <span
-                            key={s}
-                            className="px-1.5 py-0.5 text-[9px] font-medium rounded bg-white/[0.04] text-white/30"
-                          >
-                            {s}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-auto px-4 py-3 border-t border-white/[0.04]">
-            <p className="text-[10px] text-white/20 text-center">
-              Built with{" "}
-              <a href="https://withcoral.com" className="text-cyan-400/50 hover:underline">
-                Coral
-              </a>{" "}
-              + Gemini &middot; WeMakeDevs 2026
-            </p>
-          </div>
-        </aside>
-
-        {/* ── Right Main Area: Investigation Flow ── */}
-        <main className="flex-1 flex flex-col min-h-0 min-w-0">
-          {/* Scrollable conversation area */}
-          <div
-            ref={scrollRef}
-            className="flex-1 overflow-y-auto"
-          >
-            <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-4">
-              {steps.length === 0 && (
-                <EmptyState onPresetSelect={handlePresetSelect} isQuerying={isQuerying} />
-              )}
-
-              {steps.map((step, i) => (
-                <StepRenderer key={i} step={step} />
-              ))}
-
-              {isQuerying && steps.length > 0 && (
-                <div className="pb-4">
-                  {steps[steps.length - 1]?.type !== "thinking" && (
-                    <ThinkingIndicator text="Processing..." />
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* ── Bottom Chat Input ── */}
-          <div className="shrink-0 border-t border-white/[0.06] bg-[#0a0a0f]/90 backdrop-blur-xl">
-            {/* Mobile preset chips */}
-            <div className="lg:hidden max-w-3xl mx-auto px-4 pt-3">
-              <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
-                {PRESET_QUERIES.map((q) => (
-                  <button
-                    key={q.id}
-                    onClick={() => handlePresetSelect(q.id)}
-                    disabled={isQuerying}
-                    className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium
-                      bg-white/[0.04] border border-white/[0.06] text-white/50
-                      hover:bg-white/[0.08] hover:text-white/70 transition-all
-                      disabled:opacity-30 disabled:cursor-not-allowed"
-                  >
-                    <span>{q.icon}</span>
-                    <span className="whitespace-nowrap">{q.name}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <form
-              onSubmit={handleSubmit}
-              className="max-w-3xl mx-auto px-4 sm:px-6 py-3"
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <button
-                  type="button"
-                  onClick={() => setInputMode("nl")}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
-                    inputMode === "nl"
-                      ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
-                      : "text-white/30 hover:text-white/50"
-                  }`}
-                >
-                  <Sparkles size={11} />
-                  Natural Language
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInputMode("sql")}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
-                    inputMode === "sql"
-                      ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
-                      : "text-white/30 hover:text-white/50"
-                  }`}
-                >
-                  <Terminal size={11} />
-                  Raw SQL
-                </button>
-              </div>
-
-              <div className="relative flex items-end rounded-xl border border-white/[0.08] bg-white/[0.03] focus-within:border-indigo-500/30 transition-colors">
-                <textarea
-                  ref={inputRef}
-                  value={inputValue}
-                  onChange={(e) => setInputValue(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder={
-                    inputMode === "nl"
-                      ? "Ask: What caused last night's fatal error spike?"
-                      : "Enter Coral SQL query..."
-                  }
-                  rows={1}
-                  className="flex-1 bg-transparent text-white/90 text-sm rounded-xl px-4 py-3 pr-12 resize-none outline-none placeholder:text-white/25 leading-relaxed"
-                />
-                <button
-                  type="submit"
-                  disabled={!inputValue.trim() || isQuerying}
-                  className="absolute right-2 bottom-2 p-2 rounded-lg bg-indigo-500 text-white
-                    disabled:opacity-20 disabled:cursor-not-allowed
-                    hover:bg-indigo-400 transition-all shadow-lg shadow-indigo-500/20"
-                >
-                  <Send size={14} />
-                </button>
-              </div>
-            </form>
-          </div>
-        </main>
       </div>
+
+      {/* Preset Investigation Pills */}
+      <div className="relative z-10 max-w-2xl mx-auto px-4 mt-5">
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {presetQueries.map((q) => (
+            <button
+              key={q.id}
+              onClick={() => handlePresetSelect(q.id)}
+              disabled={isQuerying}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition-all
+                disabled:opacity-30 disabled:cursor-not-allowed ${
+                activePreset === q.id
+                  ? "bg-indigo-500/15 border border-indigo-500/30 text-indigo-300"
+                  : "bg-white/[0.04] border border-white/[0.06] text-white/50 hover:border-indigo-500/30 hover:text-white/70"
+              }`}
+            >
+              <span>{q.icon}</span>
+              <span className="whitespace-nowrap">{q.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Results Area */}
+      <div ref={scrollRef} className="relative z-10 max-w-4xl mx-auto px-4 mt-10 pb-16 space-y-4">
+        <AnimatePresence mode="popLayout">
+          {steps.map((step, i) => (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, ease: "easeOut" }}
+            >
+              <StepRenderer step={step} />
+            </motion.div>
+          ))}
+        </AnimatePresence>
+
+        {isQuerying && steps.length > 0 && steps[steps.length - 1]?.type !== "thinking" && (
+          <ThinkingIndicator text="Processing..." />
+        )}
+      </div>
+
+      {/* Footer */}
+      <footer className="relative z-10 text-center py-8">
+        <p className="text-xs text-white/30">
+          Built with{" "}
+          <a
+            href="https://withcoral.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-cyan-400/50 hover:text-cyan-400/80 transition-colors"
+          >
+            Coral
+          </a>{" "}
+          + Groq
+        </p>
+      </footer>
     </div>
   );
 }
@@ -734,75 +734,6 @@ function StepRenderer({ step }: { step: InvestigationStep }) {
     default:
       return null;
   }
-}
-
-function EmptyState({
-  onPresetSelect,
-  isQuerying,
-}: {
-  onPresetSelect: (id: string) => void;
-  isQuerying: boolean;
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center py-16 sm:py-24 space-y-8">
-      <div className="text-center space-y-3">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-cyan-500/20 flex items-center justify-center mx-auto border border-white/[0.06] shadow-lg shadow-indigo-500/10">
-          <Zap size={28} className="text-indigo-400" />
-        </div>
-        <h2 className="text-xl sm:text-2xl font-bold text-white/90 tracking-tight">
-          Diagnose incidents in{" "}
-          <span className="bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">
-            one query
-          </span>
-        </h2>
-        <p className="text-sm text-white/35 max-w-md mx-auto leading-relaxed">
-          Cross-source SQL joins across GitHub, Sentry, Slack, PagerDuty & more.
-          Powered by{" "}
-          <a
-            href="https://withcoral.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-cyan-400/70 hover:underline"
-          >
-            Coral
-          </a>
-          .
-        </p>
-      </div>
-
-      <div className="w-full max-w-lg space-y-2 lg:hidden">
-        {PRESET_QUERIES.map((query) => (
-          <button
-            key={query.id}
-            onClick={() => onPresetSelect(query.id)}
-            disabled={isQuerying}
-            className="group w-full text-left rounded-xl border border-white/[0.06] bg-white/[0.02]
-              hover:border-indigo-500/20 hover:bg-indigo-500/[0.04] transition-all
-              disabled:opacity-40 disabled:cursor-not-allowed px-4 py-3"
-          >
-            <div className="flex items-center gap-3">
-              <span className="text-lg">{query.icon}</span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-medium text-white/70 group-hover:text-white/90 transition-colors">
-                  {query.name}
-                </p>
-                <p className="text-[11px] text-white/30 mt-0.5 truncate">
-                  {query.description}
-                </p>
-              </div>
-              <Send size={14} className="text-white/15 group-hover:text-indigo-400/50 transition-colors shrink-0" />
-            </div>
-          </button>
-        ))}
-      </div>
-
-      <div className="hidden lg:block text-center">
-        <p className="text-xs text-white/25">
-          Select an investigation from the sidebar or type a question below
-        </p>
-      </div>
-    </div>
-  );
 }
 
 function delay(ms: number) {

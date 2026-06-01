@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 
 const SYSTEM_PROMPT = `You are NexusOps, an AI SRE intelligence agent. Your job is to convert natural language questions about production incidents, deployments, errors, and team activity into Coral SQL queries.
 
 Available schemas:
 - github.pulls (number, title, state, user__login, merged_at, created_at, body, head_ref) — NOTE: nested fields use double underscores (e.g. user__login, user__avatar_url)
 - github.issues (number, title, state, user__login, created_at, labels, body)
-- github.commits (sha, message, author_name, committed_at, additions, deletions)
+- github.commits (sha, commit__message, commit__author__name, commit__author__date, commit__committer__date, author__login, committer__login)
 - github.deployments (id, ref, sha, environment, created_at, status)
 - sentry.issues (id, title, level, first_seen, last_seen, count, culprit, short_id, status)
 - sentry.events (id, title, message, timestamp, level, tags)
@@ -22,39 +21,92 @@ Rules:
 3. Use datetime functions for time-based filtering: datetime('now', '-24 hours'), datetime('now', '-7 days')
 4. Always add reasonable LIMIT clauses (default 20).
 5. When correlating events by time, use reasonable windows (1-24 hours depending on context).
-6. IMPORTANT: GitHub tables REQUIRE a WHERE clause with owner and repo filters. Example: WHERE owner = 'withcoral' AND repo = 'coral'. Default to owner='withcoral' AND repo='coral' if not specified.
+6. IMPORTANT: GitHub tables REQUIRE a WHERE clause with owner and repo filters. Example: WHERE owner = '{owner}' AND repo = '{repo}'. Use the owner/repo provided in the user context.
 7. Coral uses double underscores for nested JSON fields (e.g. user__login, user__avatar_url, head__ref, base__ref).`;
+
+interface GroqMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+interface GroqChoice {
+  message: { content: string };
+}
+
+interface GroqResponse {
+  choices: GroqChoice[];
+  error?: { message: string };
+}
 
 export async function POST(req: NextRequest) {
   try {
-    const { question } = await req.json();
+    const { question, owner, repo } = await req.json();
 
     if (!question || typeof question !== "string") {
       return NextResponse.json({ error: "Question is required" }, { status: 400 });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey =
+      req.headers.get("x-groq-api-key") ||
+      process.env.GROQ_API_KEY ||
+      process.env.GEMINI_API_KEY;
+
     if (!apiKey) {
       return NextResponse.json(
-        { error: "GEMINI_API_KEY not configured" },
+        { error: "No AI API key configured. Add GROQ_API_KEY to your environment or configure it in Settings." },
         { status: 500 }
       );
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+    const repoOwner = owner || "withcoral";
+    const repoName = repo || "coral";
 
-    const result = await model.generateContent({
-      contents: [
-        { role: "user", parts: [{ text: SYSTEM_PROMPT + "\n\nUser question: " + question }] },
-      ],
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 500,
+    const systemPrompt = SYSTEM_PROMPT
+      .replace("{owner}", repoOwner)
+      .replace("{repo}", repoName);
+
+    const userMessage = `Context: owner='${repoOwner}', repo='${repoName}'\n\nUser question: ${question}`;
+
+    const messages: GroqMessage[] = [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userMessage },
+    ];
+
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
       },
+      body: JSON.stringify({
+        model: "llama-3.3-70b-versatile",
+        messages,
+        temperature: 0.1,
+        max_tokens: 500,
+      }),
     });
 
-    const sql = result.response.text().trim();
+    if (!response.ok) {
+      const errBody = await response.text();
+      return NextResponse.json(
+        { error: `Groq API error (${response.status}): ${errBody}` },
+        { status: 502 }
+      );
+    }
+
+    const data: GroqResponse = await response.json();
+
+    if (data.error) {
+      return NextResponse.json(
+        { error: `Groq API error: ${data.error.message}` },
+        { status: 502 }
+      );
+    }
+
+    let sql = data.choices[0]?.message?.content?.trim() ?? "";
+
+    // Strip markdown code fences if the model wraps SQL in them
+    sql = sql.replace(/^```(?:sql)?\n?/i, "").replace(/\n?```$/i, "").trim();
 
     const sources: string[] = [];
     if (sql.includes("github.")) sources.push("github");

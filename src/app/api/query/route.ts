@@ -15,9 +15,10 @@ export async function POST(req: NextRequest) {
     const startTime = Date.now();
 
     const escapedSql = sql.replace(/"/g, '\\"');
+    const coralPath = process.env.CORAL_PATH || `${process.env.HOME}/bin/coral`;
     const { stdout, stderr } = await execAsync(
-      `coral sql "${escapedSql}" --output json`,
-      { timeout: 30000 }
+      `${coralPath} sql "${escapedSql}"`,
+      { timeout: 30000, env: { ...process.env, PATH: `${process.env.HOME}/bin:${process.env.PATH}` } }
     );
 
     const executionTime = Date.now() - startTime;
@@ -40,9 +41,28 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const columns = lines[0].split("|").map((c: string) => c.trim());
-      const rows = lines.slice(1).map((line: string) => {
-        const values = line.split("|").map((v: string) => v.trim());
+      const dataLines = lines.filter((line: string) => !line.startsWith("+") && line.includes("|"));
+
+      if (dataLines.length === 0) {
+        return NextResponse.json({
+          columns: [],
+          rows: [],
+          query: sql,
+          executionTime,
+          rawOutput: stdout.trim(),
+        });
+      }
+
+      const columns = dataLines[0]
+        .split("|")
+        .map((c: string) => c.trim())
+        .filter((c: string) => c.length > 0);
+
+      const rows = dataLines.slice(1).map((line: string) => {
+        const values = line
+          .split("|")
+          .map((v: string) => v.trim())
+          .filter((_: string, i: number) => i > 0 && i <= columns.length);
         const row: Record<string, string> = {};
         columns.forEach((col: string, i: number) => {
           row[col] = values[i] || "";

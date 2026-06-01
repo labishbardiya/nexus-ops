@@ -11,33 +11,53 @@ When a production incident hits, engineers spend 60+ minutes context-switching b
 ## How It Works
 
 1. **Ask in natural language** — "What caused last night's fatal error?"
-2. **Gemini converts to Coral SQL** — Cross-source JOINs across 5+ data sources
+2. **Groq (Llama 3.3 70B) converts to Coral SQL** — Cross-source JOINs across 5+ data sources
 3. **Coral executes the query** — Auth, pagination, rate limits all handled
 4. **AI analyzes the results** — Root cause timeline + explanation
 
 ## Key Features
 
 - **Cross-source JOINs**: Link Sentry errors to the PR that caused them, match PagerDuty incidents with deployments, correlate Slack threads with error context
-- **Root Cause Timeline**: Visual SVG timeline showing causality across sources — the "blast radius window" between PR merge and first error
-- **Natural Language Queries**: Ask questions in plain English, Gemini generates the Coral SQL
+- **Root Cause Timeline**: Visual timeline showing causality across sources — the "blast radius window" between PR merge and first error
+- **Natural Language Queries**: Ask questions in plain English, Groq generates the Coral SQL
 - **5 Preset Investigations**: One-click queries for the most common SRE workflows
 - **Agent Self-Reflection**: Query the agent's own investigation history via Claude source
+- **Configurable from UI**: Set API keys, target repo, and view source status — no code changes needed
 - **100% Local**: Coral keeps all credentials and data on your machine
 
 ## Architecture
 
 ```
-┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│   Next.js    │────▶│  Gemini API  │     │              │
-│   Frontend   │     │  (NL → SQL)  │     │    Coral     │
-│              │────▶│              │────▶│  (SQL exec)  │
-└──────────────┘     └──────────────┘     └──────┬───────┘
-                                                 │
-                     ┌───────────────────────────┼────────────────────────┐
-                     │           │               │           │           │
-                 ┌───┴───┐  ┌───┴───┐    ┌──────┴──┐  ┌────┴────┐  ┌──┴───┐
-                 │GitHub │  │Sentry │    │PagerDuty│  │  Slack  │  │Claude│
-                 └───────┘  └───────┘    └─────────┘  └─────────┘  └──────┘
+┌──────────────────────────────────────────────────────────────────┐
+│                        Next.js 15 Frontend                        │
+│  ┌──────────┐  ┌──────────────┐  ┌────────────┐  ┌───────────┐ │
+│  │ Settings │  │ NL Input /   │  │  Preset    │  │ Results / │ │
+│  │  Modal   │  │  SQL Editor  │  │  Queries   │  │ Timeline  │ │
+│  └──────────┘  └──────┬───────┘  └─────┬──────┘  └───────────┘ │
+└─────────────────────────┼───────────────┼────────────────────────┘
+                          │               │
+                          ▼               ▼
+              ┌───────────────────────────────────┐
+              │         API Routes (Next.js)       │
+              │  /api/nl-to-sql  → Groq LLM       │
+              │  /api/query      → Coral CLI      │
+              │  /api/explain    → Groq LLM       │
+              │  /api/status     → Coral sources  │
+              │  /api/demo       → Mock data      │
+              └──────────────────┬────────────────┘
+                                 │
+                    ┌────────────┼────────────┐
+                    ▼            ▼            ▼
+            ┌─────────────┐ ┌────────┐ ┌──────────────┐
+            │  Groq API   │ │ Coral  │ │ localStorage │
+            │ (Llama 3.3) │ │  CLI   │ │  (settings)  │
+            └─────────────┘ └───┬────┘ └──────────────┘
+                                │
+          ┌─────────┬───────────┼───────────┬──────────┐
+          ▼         ▼           ▼           ▼          ▼
+      ┌───────┐ ┌───────┐ ┌─────────┐ ┌───────┐ ┌───────┐
+      │GitHub │ │Sentry │ │PagerDuty│ │ Slack │ │Claude │
+      └───────┘ └───────┘ └─────────┘ └───────┘ └───────┘
 ```
 
 ## Coral Sources Used
@@ -55,7 +75,7 @@ When a production incident hits, engineers spend 60+ minutes context-switching b
 ### Prerequisites
 
 - [Coral CLI](https://withcoral.com/docs) installed and configured
-- [Gemini API key](https://aistudio.google.com/apikey) (free tier)
+- [Groq API key](https://console.groq.com) (free tier available)
 - Node.js 18+
 
 ### Setup
@@ -70,19 +90,59 @@ npm install
 
 # 3. Set up environment
 cp .env.example .env.local
-# Add your GEMINI_API_KEY to .env.local
+# Add your GROQ_API_KEY to .env.local
 
 # 4. Configure Coral sources
-coral source add --interactive github
-coral source add --interactive sentry
-coral source add --interactive slack
-coral source add --interactive pagerduty
+coral source add github --token <GITHUB_TOKEN>
+coral source add sentry --auth-token <SENTRY_TOKEN> --org <ORG>
+coral source add slack --token <SLACK_BOT_TOKEN>
+coral source add pagerduty --api-key <PAGERDUTY_KEY>
 
 # 5. Run
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+### Configuration (No Code Changes Needed)
+
+Click the **Settings** icon in the navbar to configure:
+
+1. **API Keys** — Enter your Groq API key (or leave empty to use the server-side env var)
+2. **Repository** — Set the GitHub owner/repo to query (defaults to `withcoral/coral`)
+3. **Sources** — View connected Coral sources and setup commands
+
+All settings are stored in your browser's localStorage.
+
+## Deployment
+
+### Vercel (Recommended)
+
+```bash
+# Install Vercel CLI
+npm i -g vercel
+
+# Deploy
+vercel
+
+# Set environment variables in Vercel dashboard:
+# GROQ_API_KEY=gsk_...
+# CORAL_PATH=/path/to/coral (if non-standard)
+```
+
+Note: The `/api/query` route requires Coral CLI on the server. For serverless deployments, use Demo mode or deploy to a VM/container with Coral installed.
+
+### Docker / VM
+
+```bash
+# Build
+npm run build
+
+# Start production server
+npm start
+```
+
+Ensure the `coral` binary is available in PATH or set `CORAL_PATH` env var.
 
 ## Example Queries
 
@@ -94,12 +154,15 @@ JOIN github.pulls g
   ON g.merged_at >= datetime(s.first_seen, '-24 hours')
   AND g.merged_at <= s.first_seen
 WHERE s.level = 'fatal'
+  AND g.owner = 'withcoral' AND g.repo = 'coral'
 ```
 
 **Full Incident Timeline** (3-source UNION)
 ```sql
 SELECT 'github' as source, g.title as event, g.merged_at as timestamp
-FROM github.pulls g WHERE g.merged_at >= datetime('now', '-48 hours')
+FROM github.pulls g
+WHERE g.owner = 'withcoral' AND g.repo = 'coral'
+  AND g.merged_at >= datetime('now', '-48 hours')
 UNION ALL
 SELECT 'sentry', s.title, s.first_seen FROM sentry.issues s
 WHERE s.first_seen >= datetime('now', '-48 hours')
@@ -109,20 +172,12 @@ WHERE p.created_at >= datetime('now', '-48 hours')
 ORDER BY timestamp DESC
 ```
 
-**Agent Self-Reflection** (Claude source)
-```sql
-SELECT e.type, e.content, e.timestamp
-FROM claude.events e
-WHERE e.type = 'tool_use'
-ORDER BY e.timestamp DESC LIMIT 20
-```
-
 ## Tech Stack
 
-- **Frontend**: Next.js 15, React 19, Tailwind CSS v4
-- **AI**: Google Gemini 2.0 Flash (NL→SQL + root cause explanation)
+- **Frontend**: Next.js 15, React 19, Tailwind CSS v4, Framer Motion
+- **AI**: Groq (Llama 3.3 70B Versatile) for NL→SQL + root cause explanation
 - **Data Layer**: Coral CLI (cross-source SQL)
-- **Deploy**: Vercel
+- **Deploy**: Vercel / Docker
 
 ## Built for
 

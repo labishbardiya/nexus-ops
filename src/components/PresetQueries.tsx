@@ -1,16 +1,17 @@
 "use client";
 
-import { PRESET_QUERIES } from "@/lib/coral-queries";
+import { PresetQuery } from "@/lib/coral-queries";
 
 interface Props {
+  queries: PresetQuery[];
   onSelect: (sql: string, sources: string[], presetId?: string) => void;
   isLoading: boolean;
 }
 
-export function PresetQueries({ onSelect, isLoading }: Props) {
+export function PresetQueries({ queries, onSelect, isLoading }: Props) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-      {PRESET_QUERIES.map((query) => (
+      {queries.map((query) => (
         <button
           key={query.id}
           onClick={() => onSelect(query.sql, [...query.sources], query.id)}
